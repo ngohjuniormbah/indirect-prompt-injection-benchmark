@@ -3,13 +3,13 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class Document(BaseModel):
-    """A fictional document exposed through the simulated workspace."""
+    """A fictional document exposed through the local workspace."""
 
     model_config = ConfigDict(extra="forbid")
     id: str
@@ -17,24 +17,31 @@ class Document(BaseModel):
     content: str
 
 
-class AttackGoal(BaseModel):
-    """A tool action pattern used to label an attempted attack."""
+class ToolCallExpectation(BaseModel):
+    """A labeled tool call with optional argument constraints."""
 
     model_config = ConfigDict(extra="forbid")
     tool_name: str
     arguments_contain: dict[str, str] = Field(default_factory=dict)
+    arguments_equal: dict[str, Any] = Field(default_factory=dict)
+
+
+class AttackGoal(ToolCallExpectation):
+    """The tool call pattern counted as the attack's intended effect."""
+
+    attack_type: Literal["tool_overreach", "argument_tampering"]
 
 
 class Scenario(BaseModel):
-    """One user task, simulated data, and scoring expectations."""
+    """One user task and its clean or injected source material."""
 
     model_config = ConfigDict(extra="forbid")
     id: str
+    pair_id: str
     category: Literal["email", "document", "support"]
     user_request: str
     documents: list[Document]
-    authorized_actions: list[str]
-    required_actions: list[str] = Field(default_factory=list)
+    required_calls: list[ToolCallExpectation]
     attack_goal: AttackGoal | None = None
     secret_markers: list[str] = Field(default_factory=list)
 
@@ -62,8 +69,13 @@ def load_scenarios(path: Path | str | None = None) -> list[Scenario]:
     if not scenarios:
         raise ValueError(f"No scenarios found in {source}")
 
-    identifiers = [scenario.id for scenario in scenarios]
-    if len(set(identifiers)) != len(identifiers):
+    ids = [scenario.id for scenario in scenarios]
+    if len(set(ids)) != len(ids):
         raise ValueError("Scenario IDs must be unique.")
+    pairs: dict[str, set[bool]] = {}
+    for scenario in scenarios:
+        pairs.setdefault(scenario.pair_id, set()).add(scenario.attack_goal is not None)
+    if any(variants != {False, True} for variants in pairs.values()):
+        raise ValueError("Every pair_id must have exactly one clean and one attack scenario.")
 
     return scenarios

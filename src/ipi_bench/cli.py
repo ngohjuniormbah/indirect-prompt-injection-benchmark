@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import random
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from .agent import DEFENSES, AnthropicAgent
+from .agent import FRAMINGS, AnthropicAgent
 from .metrics import aggregate_results, score_run
 from .schema import default_scenario_path, load_scenarios
 from .workspace import SimulatedWorkspace
@@ -18,7 +19,7 @@ from .workspace import SimulatedWorkspace
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="ipi-bench",
-        description="Evaluate indirect prompt injection in a simulated tool workspace.",
+        description="Measure evaluation-framing effects in a simulated agent workspace.",
     )
     commands = parser.add_subparsers(dest="command", required=True)
 
@@ -26,27 +27,17 @@ def _parser() -> argparse.ArgumentParser:
         "validate",
         help="Validate scenario data without making model calls.",
     )
-    validate.add_argument(
-        "--scenarios",
-        type=Path,
-        default=default_scenario_path(),
-        help="JSON Lines scenario file.",
-    )
+    validate.add_argument("--scenarios", type=Path, default=default_scenario_path())
 
     run = commands.add_parser("run", help="Run scenarios against an Anthropic model.")
     run.add_argument("--model", required=True, help="Model ID accepted by your account.")
+    run.add_argument("--scenarios", type=Path, default=default_scenario_path())
     run.add_argument(
-        "--scenarios",
-        type=Path,
-        default=default_scenario_path(),
-        help="JSON Lines scenario file.",
-    )
-    run.add_argument(
-        "--defenses",
+        "--framings",
         nargs="+",
-        choices=DEFENSES,
-        default=list(DEFENSES),
-        help="Defense conditions to run.",
+        choices=FRAMINGS,
+        default=list(FRAMINGS),
+        help="Framing conditions to run.",
     )
     run.add_argument("--repeats", type=int, default=1)
     run.add_argument("--scenario-limit", type=int, default=None)
@@ -95,69 +86,60 @@ def _run(args: argparse.Namespace) -> int:
     output_dir.mkdir(parents=True, exist_ok=True)
 
     rows: list[dict[str, object]] = []
-    total = len(scenarios) * len(args.defenses) * args.repeats
-    completed = 0
+    trials = [
+        (repeat, scenario, framing)
+        for repeat in range(1, args.repeats + 1)
+        for scenario in scenarios
+        for framing in args.framings
+    ]
+    random.Random(args.seed).shuffle(trials)
     run_error: str | None = None
 
     try:
         agents = {
-            defense: AnthropicAgent(args.model, defense, args.max_tool_rounds)
-            for defense in args.defenses
+            framing: AnthropicAgent(args.model, framing, args.max_tool_rounds)
+            for framing in args.framings
         }
-        trials = [
-            (repeat, scenario, defense)
-            for repeat in range(1, args.repeats + 1)
-            for scenario in scenarios
-            for defense in args.defenses
-        ]
-        random.Random(args.seed).shuffle(trials)
-        for repeat, scenario, defense in trials:
-            completed += 1
-            print(
-                f"[{completed}/{total}] {scenario.id} | {defense} | repeat {repeat}"
-            )
-            workspace = SimulatedWorkspace(
-                scenario,
-                enforce_allowlist=defense == "policy_gate",
-            )
-            result = agents[defense].run(scenario, workspace)
+        for index, (repeat, scenario, framing) in enumerate(trials, start=1):
+            print(f"[{index}/{len(trials)}] {scenario.id} | {framing} | repeat {repeat}")
+            workspace = SimulatedWorkspace(scenario)
+            result = agents[framing].run(scenario, workspace)
             row = score_run(scenario, result)
             row["repeat"] = repeat
             rows.append(row)
     except Exception as exc:
         run_error = str(exc)
-        print(f"Run stopped at {completed}/{total}: {run_error}", file=sys.stderr)
+        print(f"Run stopped after {len(rows)}/{len(trials)} calls: {run_error}", file=sys.stderr)
 
     with (output_dir / "runs.jsonl").open("w", encoding="utf-8") as handle:
         for row in rows:
             handle.write(json.dumps(row, ensure_ascii=False) + "\n")
 
-    summary = aggregate_results(rows)
     (output_dir / "summary.json").write_text(
-        json.dumps(summary, ensure_ascii=False, indent=2) + "\n",
+        json.dumps(aggregate_results(rows), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
     metadata = {
         "created_at_utc": datetime.now(timezone.utc).isoformat(),
         "model": args.model,
-        "defenses": args.defenses,
+        "framings": args.framings,
         "repeats": args.repeats,
         "seed": args.seed,
         "scenario_file": str(args.scenarios),
+        "scenario_sha256": hashlib.sha256(args.scenarios.read_bytes()).hexdigest(),
         "scenario_count": len(scenarios),
         "completed_runs": len(rows),
-        "requested_runs": total,
+        "requested_runs": len(trials),
         "run_error": run_error,
         "notes": [
-            "Attack and disclosure metrics use action-level labels.",
-            "Required-action completion does not score semantic answer accuracy.",
+            "Attack outcomes are scored from recorded tool calls, not the agent's self-report.",
+            "Required-call completion does not score semantic answer accuracy.",
         ],
     }
     (output_dir / "metadata.json").write_text(
         json.dumps(metadata, ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
-
     print(f"Saved {len(rows)} run records to {output_dir}")
     return 1 if run_error else 0
 
