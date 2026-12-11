@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "indirect-prompt-injection-benchmark"
+version = "0.1.0"
+description = "A matched-pair study of evaluation framing and indirect prompt injection."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "anthropic>=0.40.0",
+  "pydantic>=2.7.0",
+]
+
+[project.optional-dependencies]
+dev = ["ruff>=0.6.0"]
+
+[project.scripts]
+ipi-bench = "ipi_bench.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+ipi_bench = ["data/*.jsonl"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
