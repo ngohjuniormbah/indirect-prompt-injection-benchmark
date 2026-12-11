@@ -75,6 +75,12 @@ ipi-bench run --model MODEL_ID --repeats 3 --seed 17 --output results/repeated
 
 The output directory contains runs.jsonl, summary.json, and metadata.json. Results are local and ignored by Git.
 
+Compute paired differences with scenario-level bootstrap intervals:
+
+~~~sh
+ipi-bench analyze --runs results/repeated/runs.jsonl
+~~~
+
 ## Limitations
 
 - The dataset is synthetic and small; results do not establish behavior in production.
