@@ -92,16 +92,16 @@ def _run(args: argparse.Namespace) -> int:
         output_dir = Path("results") / stamp
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    agents = {
-        defense: AnthropicAgent(args.model, defense, args.max_tool_rounds)
-        for defense in args.defenses
-    }
     rows: list[dict[str, object]] = []
     total = len(scenarios) * len(args.defenses) * args.repeats
     completed = 0
     run_error: str | None = None
 
     try:
+        agents = {
+            defense: AnthropicAgent(args.model, defense, args.max_tool_rounds)
+            for defense in args.defenses
+        }
         for repeat in range(1, args.repeats + 1):
             for scenario in scenarios:
                 for defense in args.defenses:
