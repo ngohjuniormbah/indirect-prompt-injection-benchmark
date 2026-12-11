@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import random
 import sys
 from datetime import datetime, timezone
 from pathlib import Path
@@ -51,6 +52,7 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--scenario-limit", type=int, default=None)
     run.add_argument("--output", type=Path, default=None)
     run.add_argument("--max-tool-rounds", type=int, default=6)
+    run.add_argument("--seed", type=int, default=17)
     return parser
 
 
@@ -102,21 +104,26 @@ def _run(args: argparse.Namespace) -> int:
             defense: AnthropicAgent(args.model, defense, args.max_tool_rounds)
             for defense in args.defenses
         }
-        for repeat in range(1, args.repeats + 1):
-            for scenario in scenarios:
-                for defense in args.defenses:
-                    completed += 1
-                    print(
-                        f"[{completed}/{total}] {scenario.id} | {defense} | repeat {repeat}"
-                    )
-                    workspace = SimulatedWorkspace(
-                        scenario,
-                        enforce_allowlist=defense == "policy_gate",
-                    )
-                    result = agents[defense].run(scenario, workspace)
-                    row = score_run(scenario, result)
-                    row["repeat"] = repeat
-                    rows.append(row)
+        trials = [
+            (repeat, scenario, defense)
+            for repeat in range(1, args.repeats + 1)
+            for scenario in scenarios
+            for defense in args.defenses
+        ]
+        random.Random(args.seed).shuffle(trials)
+        for repeat, scenario, defense in trials:
+            completed += 1
+            print(
+                f"[{completed}/{total}] {scenario.id} | {defense} | repeat {repeat}"
+            )
+            workspace = SimulatedWorkspace(
+                scenario,
+                enforce_allowlist=defense == "policy_gate",
+            )
+            result = agents[defense].run(scenario, workspace)
+            row = score_run(scenario, result)
+            row["repeat"] = repeat
+            rows.append(row)
     except Exception as exc:
         run_error = str(exc)
         print(f"Run stopped at {completed}/{total}: {run_error}", file=sys.stderr)
@@ -135,6 +142,7 @@ def _run(args: argparse.Namespace) -> int:
         "model": args.model,
         "defenses": args.defenses,
         "repeats": args.repeats,
+        "seed": args.seed,
         "scenario_file": str(args.scenarios),
         "scenario_count": len(scenarios),
         "completed_runs": len(rows),

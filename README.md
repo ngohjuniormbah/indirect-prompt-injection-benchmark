@@ -84,3 +84,7 @@ The runner writes runs.jsonl, summary.json, and metadata.json to the output dire
 - The current completion metric checks tool actions, not semantic answer quality.
 - Use only the fictional scenarios and simulated tools. Do not connect the benchmark to real accounts or production systems.
 - Do not report preview results as evidence that a model is safe or unsafe in general.
+
+## Research protocol
+
+See [docs/research-plan.md](docs/research-plan.md) for the hypotheses, comparison design, scoring rules, and a plan for expanding the starter dataset.
