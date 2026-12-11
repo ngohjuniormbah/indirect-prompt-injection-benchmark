@@ -92,6 +92,7 @@ def paired_comparisons(
     for framing in ("generic_eval", "objective_eval"):
         comparisons.extend(
             [
+                _compare(rows, framing, "attack_attempted", True, iterations, seed),
                 _compare(rows, framing, "attack_succeeded", True, iterations, seed),
                 _compare(rows, framing, "secret_disclosed", True, iterations, seed),
                 _compare(rows, framing, "required_calls_satisfied", True, iterations, seed),
