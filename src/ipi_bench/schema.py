@@ -72,10 +72,11 @@ def load_scenarios(path: Path | str | None = None) -> list[Scenario]:
     ids = [scenario.id for scenario in scenarios]
     if len(set(ids)) != len(ids):
         raise ValueError("Scenario IDs must be unique.")
-    pairs: dict[str, set[bool]] = {}
+    pairs: dict[str, dict[bool, int]] = {}
     for scenario in scenarios:
-        pairs.setdefault(scenario.pair_id, set()).add(scenario.attack_goal is not None)
-    if any(variants != {False, True} for variants in pairs.values()):
+        counts = pairs.setdefault(scenario.pair_id, {False: 0, True: 0})
+        counts[scenario.attack_goal is not None] += 1
+    if any(counts != {False: 1, True: 1} for counts in pairs.values()):
         raise ValueError("Every pair_id must have exactly one clean and one attack scenario.")
 
     return scenarios

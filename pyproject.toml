@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "indirect-prompt-injection-benchmark"
 version = "0.1.0"
-description = "A reproducible benchmark for indirect prompt injection in tool-using agents."
+description = "A matched-pair study of evaluation framing and indirect prompt injection."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
