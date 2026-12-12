@@ -79,5 +79,5 @@ The initial 12 pairs are a small study set. Results should be described as explo
 3. Run a small pilot and inspect raw tool traces.
 4. Resolve scoring issues, then freeze the dataset hash.
 5. Run repeated comparisons and review answer quality.
-6. Analyze paired outcome differences and visualize security/task-completion trade-offs.
+6. Use the analysis command to estimate paired framing differences with scenario-level bootstrap intervals; inspect the raw traces.
 7. Publish the methods, limitations, and actual results; draft a LinkedIn summary that links to the report.

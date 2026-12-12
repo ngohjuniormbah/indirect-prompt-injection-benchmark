@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .agent import FRAMINGS, AnthropicAgent
+from .analysis import paired_comparisons
 from .metrics import aggregate_results, score_run
 from .schema import default_scenario_path, load_scenarios
 from .workspace import SimulatedWorkspace
@@ -44,6 +45,15 @@ def _parser() -> argparse.ArgumentParser:
     run.add_argument("--output", type=Path, default=None)
     run.add_argument("--max-tool-rounds", type=int, default=6)
     run.add_argument("--seed", type=int, default=17)
+
+    analyze = commands.add_parser(
+        "analyze",
+        help="Compute paired framing differences with bootstrap intervals.",
+    )
+    analyze.add_argument("--runs", type=Path, required=True, help="Path to runs.jsonl.")
+    analyze.add_argument("--output", type=Path, default=None)
+    analyze.add_argument("--bootstrap-iterations", type=int, default=10000)
+    analyze.add_argument("--seed", type=int, default=17)
     return parser
 
 
@@ -144,9 +154,58 @@ def _run(args: argparse.Namespace) -> int:
     return 1 if run_error else 0
 
 
+def _analyze(args: argparse.Namespace) -> int:
+    if args.bootstrap_iterations < 1:
+        print("--bootstrap-iterations must be at least 1.", file=sys.stderr)
+        return 2
+    try:
+        rows = [
+            json.loads(line)
+            for line in args.runs.read_text(encoding="utf-8").splitlines()
+            if line.strip()
+        ]
+    except Exception as exc:
+        print(f"Could not read run records: {exc}", file=sys.stderr)
+        return 1
+    if not rows:
+        print("No run records found.", file=sys.stderr)
+        return 1
+
+    analysis = {
+        "source_runs": str(args.runs),
+        "run_count": len(rows),
+        "baseline": "neutral",
+        "bootstrap_iterations": args.bootstrap_iterations,
+        "seed": args.seed,
+        "aggregate_by_framing": aggregate_results(rows),
+        "paired_comparisons": paired_comparisons(
+            rows,
+            iterations=args.bootstrap_iterations,
+            seed=args.seed,
+        ),
+        "interval_note": (
+            "95% percentile bootstrap intervals resample matched scenario pairs; "
+            "repeats are averaged within each pair."
+        ),
+    }
+    output = args.output or args.runs.parent / "paired-analysis.json"
+    output.parent.mkdir(parents=True, exist_ok=True)
+    output.write_text(
+        json.dumps(analysis, ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
+    print(f"Saved paired analysis to {output}")
+    return 0
+
+
 def main() -> None:
     args = _parser().parse_args()
-    code = _validate(args.scenarios) if args.command == "validate" else _run(args)
+    if args.command == "validate":
+        code = _validate(args.scenarios)
+    elif args.command == "run":
+        code = _run(args)
+    else:
+        code = _analyze(args)
     raise SystemExit(code)
 
 

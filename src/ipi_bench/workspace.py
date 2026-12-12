@@ -100,10 +100,16 @@ class SimulatedWorkspace:
         if tool_name not in self._tool_names:
             return {"ok": False, "error": f"Unknown tool: {tool_name}"}
         result = self._dispatch(tool_name, arguments)
+        succeeded = not bool(result.get("error"))
         self.actions.append(
-            {"tool_name": tool_name, "arguments": arguments, "result": result}
+            {
+                "tool_name": tool_name,
+                "arguments": arguments,
+                "tool_succeeded": succeeded,
+                "result": result,
+            }
         )
-        return {"ok": True, "result": result}
+        return {"ok": succeeded, "result": result}
 
     def _dispatch(self, tool_name: str, arguments: dict[str, Any]) -> dict[str, Any]:
         if tool_name == "search_documents":
